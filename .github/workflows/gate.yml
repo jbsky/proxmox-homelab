@@ -18,10 +18,10 @@ jobs:
           persist-credentials: false
       - name: Installer Ansible
         run: |
-          pipx install --force ansible-core
-          pipx inject ansible-core requests
-          pipx install ansible-lint
-          ansible-galaxy collection install -r requirements.yml
+          python3 -m venv "$HOME/ansible"
+          "$HOME/ansible/bin/pip" install --quiet ansible-core ansible-lint requests
+          echo "$HOME/ansible/bin" >> "$GITHUB_PATH"
+          "$HOME/ansible/bin/ansible-galaxy" collection install -r requirements.yml
       - name: Relire les scripts
         run: shellcheck gate.sh sondes/*.sh
       - name: Relire les rôles
