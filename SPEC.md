@@ -28,7 +28,8 @@ Une phrase par garantie, une sonde par rôle. Rejouer un rôle ne change rien. P
       n'est effacé sur la copie et le script le dit.
 - [x] Si le disque d'arrivée n'est pas monté, ou n'est pas le bon, rien n'y est
       écrit et le script le dit.
-- [x] Rien n'est planifié tant que la seconde machine n'est pas prête.
+- [x] Rien n'est planifié tant que la seconde machine n'est pas prête : clé, disque,
+      droit d'écrire et rsync.
 - [x] Deux passages ne se mélangent jamais.
 
 ## `lxc_base` (`sondes/lxc_base.sh`)

@@ -79,13 +79,17 @@ Le port 9221 n'a pas d'authentification : ne l'ouvrez qu'à votre Prometheus.
 serveur, par SSH. Ce qui disparaît de Proxmox disparaît aussi de la copie : elle
 protège d'un disque ou d'un serveur perdu, pas d'une sauvegarde effacée par erreur.
 
-Sur la seconde machine, créez le fichier témoin sur le bon disque :
+Il faut rsync sur la seconde machine, et assez de place pour garder un moment les
+anciennes et les nouvelles sauvegardes : rien n'est effacé avant la fin de la copie.
+
+Créez-y le fichier témoin, sur le bon disque :
 
 ```bash
 touch /mnt/sauvegardes/.miroir-proxmox
 ```
 
-Lancez ensuite le rôle. La première fois, il échoue exprès et affiche la clé
+Si ce dossier n'est pas lui-même un point de montage, donnez aussi
+`pve_backup_mirror_mount`. Lancez ensuite le rôle. La première fois, il échoue exprès et affiche la clé
 publique à autoriser sur la seconde machine. Ajoutez-la, puis relancez :
 
 ```bash

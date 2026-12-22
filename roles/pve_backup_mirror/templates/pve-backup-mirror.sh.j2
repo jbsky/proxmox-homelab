@@ -8,6 +8,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 source={{ pve_backup_mirror_source | quote }}
 dest={{ pve_backup_mirror_dest | quote }}
+montage={{ (pve_backup_mirror_mount or pve_backup_mirror_dest) | quote }}
 temoin={{ pve_backup_mirror_marker | quote }}
 cible={{ (pve_backup_mirror_user ~ '@' ~ pve_backup_mirror_host) | quote }}
 dossiers=({{ pve_backup_mirror_dirs | map('quote') | join(' ') }})
@@ -32,9 +33,15 @@ if ! mountpoint -q "$source"; then
     erreur "$source n'est pas monté, rien n'est copié"
     exit 1
 fi
-# Les deux contrôles se font sur la seconde machine, juste avant la copie.
-if ! "${ssh[@]}" "$cible" "grep -qF $(printf %q " $dest ") /proc/mounts && test -e $(printf %q "$dest/$temoin")"; then
-    erreur "$cible injoignable, ou $dest non monté, ou sans le fichier $temoin : rien n'est copié"
+# Ces contrôles se font sur la seconde machine, juste avant la copie.
+printf -v controle '
+    grep -qF %q /proc/mounts || { echo "%s non monté"; exit 1; }
+    test -e %q || { echo "%s sans le fichier %s"; exit 1; }
+    test -w %q || { echo "écriture interdite dans %s"; exit 1; }
+    command -v rsync >/dev/null || { echo "rsync manque"; exit 1; }' \
+    " $montage " "$montage" "$dest/$temoin" "$dest" "$temoin" "$dest" "$dest"
+if ! reponse=$("${ssh[@]}" "$cible" "$controle" 2>&1); then
+    erreur "$cible : ${reponse:-ne répond pas}. Rien n'est copié"
     exit 1
 fi
 

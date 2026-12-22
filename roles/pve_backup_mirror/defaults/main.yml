@@ -15,13 +15,17 @@ pve_backup_mirror_excludes:
   - "lost+found"
   - "/vzdump-*.dat"
 
-# Obligatoires. La seconde machine, son compte, et le disque où écrire. Ce disque
-# doit être un point de montage, et contenir le fichier témoin ci-dessous.
+# Obligatoires. La seconde machine, son compte, et le dossier où écrire, qui doit
+# contenir le fichier témoin ci-dessous.
 pve_backup_mirror_host: ""
 pve_backup_mirror_user: root
 pve_backup_mirror_dest: ""
 
-# À créer une fois, à la main, sur le bon disque. Un autre disque branché à sa
+# Le point de montage du disque d'arrivée. Vide : c'est le dossier lui-même. Pour
+# un partage de NAS comme /volume1/sauvegardes, indiquez /volume1.
+pve_backup_mirror_mount: ""
+
+# À créer une fois, à la main, dans ce dossier. Un autre disque branché à sa
 # place ne sera jamais écrasé.
 pve_backup_mirror_marker: .miroir-proxmox
 

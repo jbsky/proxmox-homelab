@@ -7,7 +7,7 @@
 source=/mnt/pve/backup
 copie=/mnt/nas
 demarrer debian --tmpfs $source --tmpfs $copie
-dans sh -c "mkdir -p $source/dump $source/images /root/.ssh /srv/vide/dump
+dans sh -c "chmod 755 $copie && mkdir -p $source/dump $source/images /root/.ssh /srv/vide/dump
     head -c 300000 /dev/urandom > $source/dump/vzdump-qemu-100.vma.zst
     head -c 1000 /dev/urandom > $source/dump/ancienne.vma.zst
     echo partiel > $source/dump/vzdump-qemu-101.dat
@@ -37,7 +37,7 @@ contenu() { dans sh -c "cd $copie && find . -type f -exec sha256sum {} + | sort"
 refuse 'ssh-ed25519 ' "clé non autorisée"
 dans sh -c 'ssh-keygen -y -f /root/.ssh/pve_backup_mirror > /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys'
 refuse 'sans le fichier .miroir-proxmox' "mauvais disque branché"
-script_refuse "rien n'est copié" "mauvais disque branché"
+script_refuse "Rien n'est copié" "mauvais disque branché"
 [ -z "$(contenu)" ] || echec "le script a écrit sur le mauvais disque"
 dans test ! -e /etc/cron.d/pve-backup-mirror || echec "la copie est planifiée alors que rien n'est prêt"
 
@@ -59,6 +59,22 @@ dans rm $source/dump/ancienne.vma.zst
 script || echec "la deuxième copie échoue : $(cat "$journal")"
 dans test ! -e $copie/dump/ancienne.vma.zst || echec "une sauvegarde retirée reste sur la copie"
 miroir rejouer_sans_changement
+
+# rsync absent d'en face, ou disque en lecture seule : le rôle le voit tout de suite.
+dans mv /usr/bin/rsync /usr/bin/rsync.absent
+refuse 'rsync manque' "rsync absent d'en face"
+dans mv /usr/bin/rsync.absent /usr/bin/rsync
+dans useradd -m invite
+dans sh -c 'cp -r /root/.ssh /home/invite/ && chown -R invite /home/invite/.ssh'
+refuse 'écriture interdite' "compte sans droit d'écrire" -e pve_backup_mirror_user=invite
+
+# La destination peut être un dossier du disque, comme un partage de NAS.
+dans sh -c "mkdir $copie/partage && touch $copie/partage/.miroir-proxmox"
+miroir jouer_ou_echec -e "pve_backup_mirror_dest=$copie/partage" -e "pve_backup_mirror_mount=$copie"
+script || echec "la copie dans un partage échoue : $(cat "$journal")"
+dans test -e $copie/partage/dump/vzdump-qemu-100.vma.zst || echec "rien n'est arrivé dans le partage"
+dans rm -r $copie/partage
+miroir jouer_ou_echec
 
 # À partir d'ici, plus rien ne doit bouger sur la copie.
 avant=$(contenu)
