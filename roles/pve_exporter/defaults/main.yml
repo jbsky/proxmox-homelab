@@ -1,0 +1,21 @@
+---
+# Le compte Proxmox qui lit les mesures. Le rôle PVEAuditor suffit.
+pve_exporter_pve_user: pve-exporter@pve
+# Obligatoire. À garder dans Ansible Vault.
+pve_exporter_pve_password: ""
+# Vérifier le certificat de Proxmox. Celui d'une installation neuve est
+# auto-signé : passez à false, ou installez un vrai certificat.
+pve_exporter_pve_verify_ssl: true
+
+# Obligatoire. L'adresse d'un Proxmox, interrogé en fin d'installation pour
+# prouver que les mesures arrivent.
+pve_exporter_check_target: ""
+
+pve_exporter_port: 9221
+pve_exporter_version: "3.12.0"
+
+pve_exporter_user: pveexporter
+pve_exporter_group: "{{ pve_exporter_user }}"
+pve_exporter_home: /opt/pve-exporter
+pve_exporter_venv: "{{ pve_exporter_home }}/venv"
+pve_exporter_log_dir: /var/log/pve-exporter

@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+{% for nom, valeur in lxc_base_proxy | dictsort %}
+export {{ nom }}={{ valeur | quote }}
+export {{ nom | upper }}={{ valeur | quote }}
+{% endfor %}

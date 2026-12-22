@@ -1,0 +1,9 @@
+---
+- name: Jouer un rôle sur une machine d'essai
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Appliquer le rôle
+      ansible.builtin.include_role:
+        name: "{{ role }}"
+      tags: [always]

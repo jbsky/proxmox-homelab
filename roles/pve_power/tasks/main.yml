@@ -1,0 +1,101 @@
+---
+# Aucune touche ne peut éteindre, redémarrer ou endormir le serveur.
+# Tags : config (régler), check (relire ce qui est réellement actif).
+
+- name: Ensure logind drop-in directory exists
+  ansible.builtin.file:
+    path: "{{ pve_power_logind_dropin | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [config]
+
+- name: Deploy logind drop-in (power/suspend keys ignored)
+  ansible.builtin.template:
+    src: logind-no-poweroff.conf.j2
+    dest: "{{ pve_power_logind_dropin }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart systemd-logind
+  tags: [config]
+
+- name: Mask sleep targets (no suspend/hibernate at all)
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: true
+  loop: "{{ pve_power_sleep_targets }}"
+  when: pve_power_mask_sleep | bool
+  tags: [config]
+
+- name: Mask ctrl-alt-del.target
+  ansible.builtin.systemd_service:
+    name: ctrl-alt-del.target
+    masked: true
+  when: pve_power_mask_ctrl_alt_del | bool
+  tags: [config]
+
+- name: Drop the SysRq reboot/poweroff bit
+  ansible.builtin.template:
+    src: sysctl-no-sysrq-poweroff.conf.j2
+    dest: "{{ pve_power_sysrq_dropin }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: pve_power_limit_sysrq | bool
+  notify: Apply sysctl
+  tags: [config]
+
+- name: Apply pending logind restart before checking
+  ansible.builtin.meta: flush_handlers
+  tags: [config, check]
+
+- name: Check what is really in effect
+  when: not ansible_check_mode
+  tags: [check]
+  block:
+    - name: Read the logind properties actually in effect
+      ansible.builtin.command:
+        argv: >-
+          {{ ['busctl', 'get-property', 'org.freedesktop.login1', '/org/freedesktop/login1',
+              'org.freedesktop.login1.Manager'] + pve_power_logind_settings.keys() | list }}
+      changed_when: false
+      register: _pve_power_props
+
+    # Une ligne par réglage, dans l'ordre demandé : s "ignore"
+    - name: Fail if a key still acts
+      ansible.builtin.assert:
+        that: _pve_power_props.stdout_lines == _pve_power_attendu
+        fail_msg: >-
+          logind applique encore autre chose que prévu.
+          Lu : {{ _pve_power_props.stdout_lines }}. Attendu : {{ _pve_power_attendu }}.
+      vars:
+        _pve_power_attendu: "{{ pve_power_logind_settings.values() | map('regex_replace', '^(.*)$', 's \"\\1\"') | list }}"
+
+    - name: Read the state of the blocked targets  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        argv: "{{ ['systemctl', 'is-enabled'] + _pve_power_cibles }}"
+      changed_when: false
+      failed_when: _pve_power_etats.stdout_lines != ['masked'] * _pve_power_cibles | length
+      register: _pve_power_etats
+      when: _pve_power_cibles | length > 0
+      vars:
+        _pve_power_cibles: >-
+          {{ (pve_power_mask_sleep | bool | ternary(pve_power_sleep_targets, []))
+             + (pve_power_mask_ctrl_alt_del | bool | ternary(['ctrl-alt-del.target'], [])) }}
+
+    - name: Read the running kernel.sysrq value
+      ansible.builtin.command:
+        cmd: sysctl -n kernel.sysrq
+      changed_when: false
+      register: _pve_power_sysrq
+      when: pve_power_limit_sysrq | bool
+
+    # Bit 128 : autoriser l'arrêt et le redémarrage. Jinja n'a pas d'opérateur
+    # binaire, on teste donc le bit par division entière.
+    - name: Fail if SysRq can still power off the host
+      ansible.builtin.assert:
+        that: ((_pve_power_sysrq.stdout | int) // 128) % 2 == 0
+        fail_msg: "kernel.sysrq = {{ _pve_power_sysrq.stdout }} autorise encore Alt+SysRq+O"
+      when: pve_power_limit_sysrq | bool

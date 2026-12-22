@@ -1,0 +1,3 @@
+# Les sondes chargent sondes/outils.sh, qui définit machine et journal.
+external-sources=true
+source-path=SCRIPTDIR

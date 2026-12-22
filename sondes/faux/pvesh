@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Faux pvesh : retient l'option email_from, comme le ferait Proxmox."""
+import json
+import os
+import sys
+
+FICHIER = "/root/options.json"
+options = json.load(open(FICHIER)) if os.path.exists(FICHIER) else {}
+if sys.argv[1:3] == ["get", "/cluster/options"]:
+    print(json.dumps(options))
+elif sys.argv[1:4] == ["set", "/cluster/options", "--email_from"]:
+    options["email_from"] = sys.argv[4]
+    json.dump(options, open(FICHIER, "w"))
+else:
+    sys.exit(f"pvesh : appel non prévu {sys.argv[1:]}")

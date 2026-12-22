@@ -1,0 +1,8 @@
+---
+collections:
+  # apk, pour pve_exporter
+  - name: community.general
+    version: ">=10.4.0"
+  # connexion aux machines d'essai, pour la gate seulement
+  - name: community.docker
+    version: ">=4.0.0"

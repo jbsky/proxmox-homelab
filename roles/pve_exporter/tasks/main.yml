@@ -1,0 +1,146 @@
+---
+# Les mesures de Proxmox, servies à Prometheus. Pour Alpine Linux (OpenRC).
+# Tags : packages, user, dirs, config, service, check.
+
+- name: Refuse to run without the mandatory settings
+  ansible.builtin.assert:
+    that:
+      - pve_exporter_pve_password | length > 0
+      - pve_exporter_check_target | length > 0
+    fail_msg: >-
+      Il manque un réglage : pve_exporter_pve_password (le mot de passe du compte
+      Proxmox) ou pve_exporter_check_target (l'adresse d'un Proxmox).
+  tags: [config, check]
+
+# ── Packages (Alpine apk) ────────────────────────────────────
+- name: Install Python packages (Alpine)
+  community.general.apk:
+    name:
+      - python3
+      - py3-pip
+      - py3-packaging  # exigé par le module pip d'Ansible
+    state: present
+    update_cache: true
+  tags: [packages]
+
+# ── User & group ─────────────────────────────────────────────
+- name: Create pve-exporter group
+  ansible.builtin.group:
+    name: "{{ pve_exporter_group }}"
+    system: true
+  tags: [user]
+
+- name: Create pve-exporter user
+  ansible.builtin.user:
+    name: "{{ pve_exporter_user }}"
+    group: "{{ pve_exporter_group }}"
+    system: true
+    create_home: false
+    shell: /sbin/nologin
+  tags: [user]
+
+# ── Directories ──────────────────────────────────────────────
+- name: Create pve-exporter directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ pve_exporter_user }}"
+    group: "{{ pve_exporter_group }}"
+    mode: "0755"
+  loop:
+    - "{{ pve_exporter_home }}"
+    - "{{ pve_exporter_log_dir }}"
+  tags: [dirs]
+
+# ── Python venv + pip install ────────────────────────────────
+# Une mise à jour d'Alpine peut changer la version de Python : le venv perd alors
+# ses paquets. On le recrée dès que son pip ne répond plus.
+- name: Check that the venv still works
+  ansible.builtin.command:
+    cmd: "{{ pve_exporter_venv }}/bin/python3 -m pip --version"
+  register: _pve_exporter_venv_python
+  changed_when: false
+  failed_when: false
+  tags: [packages]
+
+- name: Recreate the venv
+  ansible.builtin.command:
+    cmd: "python3 -m venv --clear {{ pve_exporter_venv }}"
+  when: _pve_exporter_venv_python.rc != 0
+  changed_when: true
+  notify: Restart pve-exporter
+  tags: [packages]
+
+- name: Install prometheus-pve-exporter in venv
+  ansible.builtin.pip:
+    name: "prometheus-pve-exporter=={{ pve_exporter_version }}"
+    virtualenv: "{{ pve_exporter_venv }}"
+    virtualenv_command: "python3 -m venv"
+  notify: Restart pve-exporter
+  tags: [packages]
+
+- name: Fix venv ownership
+  ansible.builtin.file:
+    path: "{{ pve_exporter_home }}"
+    owner: "{{ pve_exporter_user }}"
+    group: "{{ pve_exporter_group }}"
+    recurse: true
+  tags: [dirs]
+
+# ── Configuration ────────────────────────────────────────────
+- name: Deploy PVE exporter configuration
+  ansible.builtin.template:
+    src: pve.yml.j2
+    dest: "{{ pve_exporter_home }}/pve.yml"
+    owner: "{{ pve_exporter_user }}"
+    group: "{{ pve_exporter_group }}"
+    mode: "0600"
+  no_log: true
+  notify: Restart pve-exporter
+  tags: [config]
+
+# ── OpenRC service ───────────────────────────────────────────
+- name: Deploy OpenRC init script
+  ansible.builtin.template:
+    src: pve-exporter.openrc.j2
+    dest: /etc/init.d/pve-exporter
+    mode: "0755"
+  notify: Restart pve-exporter
+  tags: [service]
+
+- name: Enable pve-exporter at boot
+  ansible.builtin.command:
+    cmd: rc-update add pve-exporter default
+    creates: /etc/runlevels/default/pve-exporter
+  tags: [service]
+
+- name: Ensure pve-exporter is running
+  ansible.builtin.command:
+    cmd: rc-service pve-exporter start
+  register: _pve_exporter_start
+  changed_when: "'already' not in (_pve_exporter_start.stderr | default(''))"
+  tags: [service]
+
+- name: Apply pending restarts before checking
+  ansible.builtin.meta: flush_handlers
+  tags: [config, service, check]
+
+- name: Ask for the measures of Proxmox
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ pve_exporter_port }}/pve?target={{ pve_exporter_check_target }}"
+    return_content: true
+  register: _pve_exporter_mesures
+  until: _pve_exporter_mesures.content | default('') is search('pve_up')
+  retries: 5
+  delay: 2
+  failed_when: false
+  tags: [check]
+
+- name: Fail if the measures are not served
+  ansible.builtin.assert:
+    that: _pve_exporter_mesures.content | default('') is search('pve_up')
+    fail_msg: >-
+      Aucune mesure de {{ pve_exporter_check_target }}. Causes probables : un mauvais
+      mot de passe, ou un certificat auto-signé (pve_exporter_pve_verify_ssl).
+      Détail dans {{ pve_exporter_log_dir }}/pve-exporter.err.log.
+  tags: [check]

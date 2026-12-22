@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+# {{ ansible_managed }}
+
+description="Prometheus PVE Exporter"
+
+command="{{ pve_exporter_venv }}/bin/pve_exporter"
+command_args="--config.file {{ pve_exporter_home }}/pve.yml --web.listen-address [::]:{{ pve_exporter_port }}"
+command_user="{{ pve_exporter_user }}:{{ pve_exporter_group }}"
+command_background="yes"
+pidfile="/run/pve-exporter.pid"
+directory="{{ pve_exporter_home }}"
+output_log="{{ pve_exporter_log_dir }}/pve-exporter.out.log"
+error_log="{{ pve_exporter_log_dir }}/pve-exporter.err.log"
+
+depend() {
+    need net
+    use dns logger
+}
+
+start_pre() {
+    checkpath --directory /run
+    checkpath --directory {{ pve_exporter_log_dir }} --owner {{ pve_exporter_user }}:{{ pve_exporter_group }}
+}

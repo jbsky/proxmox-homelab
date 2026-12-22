@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+default:
+  user: {{ pve_exporter_pve_user | to_json }}
+  password: {{ pve_exporter_pve_password | to_json }}
+  verify_ssl: {{ pve_exporter_pve_verify_ssl | bool | lower }}

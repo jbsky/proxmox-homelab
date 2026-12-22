@@ -1,0 +1,28 @@
+---
+lxc_base_locale: fr_FR.UTF-8
+
+lxc_base_packages:
+  - acl
+  - ca-certificates
+  - curl
+  - less
+  - locales
+  - procps
+
+# Un proxy de sortie, si votre réseau en a un :
+# lxc_base_proxy:
+#   http_proxy: http://proxy.exemple.fr:3128
+#   https_proxy: http://proxy.exemple.fr:3128
+#   no_proxy: localhost,127.0.0.1
+lxc_base_proxy: {}
+
+# Vos autorités de certification : des fichiers .crt sur la machine qui lance
+# Ansible.
+lxc_base_ca_certificates: []
+
+# Couper SSH et n'entrer que par Proxmox (pct). Refusé si Ansible lui-même passe
+# par SSH : vous perdriez l'accès.
+lxc_base_ssh_stopped: false
+
+# Servir les mesures de la machine à Prometheus, sur le port 9100.
+lxc_base_node_exporter_enabled: false

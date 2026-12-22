@@ -1,0 +1,4 @@
+*.retry
+.vault*
+host_vars/
+group_vars/

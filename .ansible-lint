@@ -1,0 +1,5 @@
+---
+profile: production
+exclude_paths: [.github/]
+skip_list:
+  - var-naming[no-role-prefix]  # le playbook des sondes reçoit le nom du rôle

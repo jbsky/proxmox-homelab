@@ -1,0 +1,15 @@
+---
+# L'expéditeur des alertes : sauvegardes, disques, tâches planifiées.
+# Choisissez une adresse que ce serveur a le droit d'utiliser (SPF), sinon le
+# destinataire refusera les messages.
+pve_mail_from: "root@{{ inventory_hostname }}"
+
+# Le serveur qui transmet le courrier, par exemple « [smtp.exemple.fr]:25 ».
+# Vide : ne pas toucher au réglage en place.
+pve_mail_relayhost: ""
+
+# Envoyer un message d'essai à root et attendre la réponse du relais. Un réglage
+# relu ne prouve pas qu'une alerte arrive.
+pve_mail_send_test: true
+pve_mail_test_retries: 20
+pve_mail_test_delay: 3

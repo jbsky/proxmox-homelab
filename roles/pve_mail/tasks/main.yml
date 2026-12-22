@@ -1,0 +1,104 @@
+---
+# Les alertes de Proxmox partent avec un expéditeur accepté, et arrivent.
+# Tags : config (régler), check (relire, puis envoyer un message d'essai).
+
+- name: Read the Postfix relayhost
+  ansible.builtin.command:
+    cmd: postconf -h relayhost
+  register: _pve_mail_relayhost
+  changed_when: false
+  check_mode: false
+  tags: [config]
+
+- name: Set the Postfix relayhost
+  ansible.builtin.command:
+    argv: [postconf, -e, "relayhost = {{ pve_mail_relayhost }}"]
+  when:
+    - pve_mail_relayhost | length > 0
+    - _pve_mail_relayhost.stdout != pve_mail_relayhost
+  changed_when: true
+  notify: Reload postfix
+  tags: [config]
+
+- name: Read the datacenter options
+  ansible.builtin.command:
+    cmd: pvesh get /cluster/options --output-format json
+  changed_when: false
+  check_mode: false
+  register: _pve_mail_options
+  tags: [config]
+
+- name: Set the datacenter email_from
+  ansible.builtin.command:
+    cmd: pvesh set /cluster/options --email_from {{ pve_mail_from | quote }}
+  when: (_pve_mail_options.stdout | from_json).email_from | default('') != pve_mail_from
+  changed_when: true
+  tags: [config]
+
+- name: Apply a pending Postfix reload before checking
+  ansible.builtin.meta: flush_handlers
+  tags: [config, check]
+
+- name: Check what is really in effect
+  when: not ansible_check_mode
+  tags: [check]
+  block:
+    - name: Read the datacenter email_from actually in effect
+      ansible.builtin.command:
+        cmd: pvesh get /cluster/options --output-format json
+      changed_when: false
+      register: _pve_mail_options_now
+
+    - name: Fail if the datacenter emits from another sender
+      ansible.builtin.assert:
+        that: (_pve_mail_options_now.stdout | from_json).email_from | default('') == pve_mail_from
+        fail_msg: >-
+          Proxmox écrit depuis
+          {{ (_pve_mail_options_now.stdout | from_json).email_from | default('(non défini)') }}
+          (attendu : {{ pve_mail_from }}).
+
+    # Un identifiant propre à ce passage : Proxmox le conserve quand il transmet le
+    # courrier de root, ce qui permet de retrouver la réponse du relais.
+    - name: Pick a Message-ID for the test mail
+      ansible.builtin.set_fact:
+        _pve_mail_msgid: "pve-mail-check.{{ now(utc=true).strftime('%Y%m%dT%H%M%S') }}@{{ inventory_hostname }}"
+      when: pve_mail_send_test | bool
+
+    - name: Send a test mail to root
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          printf 'Subject: %s\nMessage-ID: <%s>\n\n%s\n' \
+            "pve_mail : message d'essai" \
+            {{ _pve_mail_msgid | quote }} \
+            "Si vous lisez ceci, les alertes de Proxmox arrivent." \
+            | /usr/sbin/sendmail root
+        executable: /bin/bash
+      changed_when: false
+      when: pve_mail_send_test | bool
+
+    - name: Wait for the relay verdict on the test mail
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          ids=$(journalctl -t postfix/cleanup --since -10min -o cat \
+                | grep -F 'message-id=<{{ _pve_mail_msgid }}>' | cut -d: -f1 | paste -sd'|')
+          [ -n "$ids" ] || exit 1
+          journalctl -t postfix/smtp --since -10min -o cat \
+            | grep -E "^(${ids}): " | grep -o 'status=.*'
+        executable: /bin/bash
+      register: _pve_mail_verdict
+      until: _pve_mail_verdict.stdout is search('status=(sent|bounced)')
+      retries: "{{ pve_mail_test_retries }}"
+      delay: "{{ pve_mail_test_delay }}"
+      changed_when: false
+      failed_when: false
+      when: pve_mail_send_test | bool
+
+    - name: Fail if the relay did not accept the test mail
+      ansible.builtin.assert:
+        that: _pve_mail_verdict.stdout is search('status=sent')
+        fail_msg: >-
+          Le message d'essai a été refusé par le relais, ou n'est jamais parti :
+          {{ _pve_mail_verdict.stdout | default('', true) or 'aucune réponse du relais' }}
+      when: pve_mail_send_test | bool

@@ -1,0 +1,96 @@
+---
+# La base d'un conteneur LXC Debian fraîchement créé.
+# Tags : proxy, packages, locale, certs, ssh, node_exporter.
+
+- name: Refuse to cut the branch Ansible is sitting on
+  ansible.builtin.assert:
+    that: (ansible_connection | default('ssh')).split('.') | last not in ['ssh', 'smart', 'paramiko', 'paramiko_ssh']
+    fail_msg: >-
+      lxc_base_ssh_stopped couperait SSH, par lequel Ansible est connecté.
+      Passez par Proxmox (connexion proxmox_pct_remote), ou laissez SSH ouvert.
+  when: lxc_base_ssh_stopped | bool
+  tags: [ssh]
+
+- name: Deploy the proxy environment
+  ansible.builtin.template:
+    src: proxy.sh.j2
+    dest: /etc/profile.d/proxy.sh
+    owner: root
+    group: root
+    mode: "0644"
+  when: lxc_base_proxy | length > 0
+  tags: [proxy]
+
+- name: Deploy the APT proxy
+  ansible.builtin.template:
+    src: apt-proxy.conf.j2
+    dest: /etc/apt/apt.conf.d/95proxy
+    owner: root
+    group: root
+    mode: "0644"
+  when: lxc_base_proxy | length > 0
+  tags: [proxy]
+
+- name: Install the base packages
+  ansible.builtin.apt:
+    name: "{{ lxc_base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [packages]
+
+- name: Choose the locale to generate
+  ansible.builtin.copy:
+    dest: /etc/locale.gen
+    content: "{{ lxc_base_locale }} UTF-8\n"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Generate the locale
+  tags: [locale]
+
+- name: Set the default locale
+  ansible.builtin.copy:
+    dest: /etc/default/locale
+    content: "LANG={{ lxc_base_locale }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  tags: [locale]
+
+- name: Deploy the CA certificates
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/share/ca-certificates/{{ item | basename | splitext | first }}.crt"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ lxc_base_ca_certificates }}"
+  notify: Update CA certificates
+  tags: [certs]
+
+- name: Stop SSH
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: stopped
+    enabled: false
+  when: lxc_base_ssh_stopped | bool
+  tags: [ssh]
+
+# Sans les paquets recommandés : ils amènent des services pour du matériel
+# (IPMI, NVMe) qu'un conteneur ne voit pas, et qui échouent à chaque démarrage.
+- name: Install node_exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    install_recommends: false
+  when: lxc_base_node_exporter_enabled | bool
+  tags: [node_exporter]
+
+- name: Start node_exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
+  when: lxc_base_node_exporter_enabled | bool
+  tags: [node_exporter]

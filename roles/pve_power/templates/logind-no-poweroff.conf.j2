@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# Aucune touche ne doit éteindre ou endormir cette machine.
+# `reboot` et `shutdown`, lancés volontairement en root, restent possibles.
+[Login]
+{% for key, value in pve_power_logind_settings | dictsort %}
+{{ key }}={{ value }}
+{% endfor %}

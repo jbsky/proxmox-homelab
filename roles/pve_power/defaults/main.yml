@@ -1,0 +1,35 @@
+---
+# Ce que font les touches et l'inactivité. « ignore » : rien du tout.
+pve_power_logind_settings:
+  HandlePowerKey: ignore
+  HandlePowerKeyLongPress: ignore
+  HandleSuspendKey: ignore
+  HandleSuspendKeyLongPress: ignore
+  HandleHibernateKey: ignore
+  HandleHibernateKeyLongPress: ignore
+  HandleRebootKey: ignore
+  HandleRebootKeyLongPress: ignore
+  HandleLidSwitch: ignore
+  HandleLidSwitchExternalPower: ignore
+  HandleLidSwitchDocked: ignore
+  IdleAction: ignore
+
+# Bloquer la veille, même demandée par une commande.
+pve_power_mask_sleep: true
+pve_power_sleep_targets:
+  - sleep.target
+  - suspend.target
+  - hibernate.target
+  - hybrid-sleep.target
+  - suspend-then-hibernate.target
+
+# Bloquer Ctrl+Alt+Suppr, qui redémarre sans passer par logind.
+pve_power_mask_ctrl_alt_del: true
+
+# Bloquer Alt+SysRq+O et Alt+SysRq+B, qui coupent ou redémarrent directement
+# depuis le noyau. 310 = la valeur de Debian (438) sans le bit 128.
+pve_power_limit_sysrq: true
+pve_power_sysrq: 310
+
+pve_power_logind_dropin: /etc/systemd/logind.conf.d/99-no-poweroff.conf
+pve_power_sysrq_dropin: /etc/sysctl.d/99-no-sysrq-poweroff.conf

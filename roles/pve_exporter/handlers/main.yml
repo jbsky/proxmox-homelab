@@ -1,0 +1,5 @@
+---
+- name: Restart pve-exporter
+  ansible.builtin.command:
+    cmd: rc-service pve-exporter restart
+  changed_when: true

@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Imite proxmox-mail-forward : renvoie le courrier de root avec l'expéditeur
+réglé dans Proxmox."""
+import json
+import smtplib
+import sys
+
+de = json.load(open("/var/lib/faux/options.json"))["email_from"]
+with smtplib.SMTP("127.0.0.1", 25) as postfix:
+    postfix.sendmail(de, ["admin@exemple.fr"], sys.stdin.buffer.read())

@@ -1,0 +1,20 @@
+---
+- name: Serveurs Proxmox
+  hosts: proxmox
+  roles:
+    - role: pve_power
+      tags: [pve_power]
+    - role: pve_mail
+      tags: [pve_mail]
+
+- name: Mesures de Proxmox pour Prometheus
+  hosts: pve_exporter
+  roles:
+    - role: pve_exporter
+      tags: [pve_exporter]
+
+- name: Base des conteneurs LXC
+  hosts: conteneurs
+  roles:
+    - role: lxc_base
+      tags: [lxc_base]
