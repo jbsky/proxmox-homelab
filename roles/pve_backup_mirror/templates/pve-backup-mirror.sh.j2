@@ -1,0 +1,53 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Copie les sauvegardes sur la seconde machine. Muet quand tout va bien.
+#   pve-backup-mirror             copie
+#   pve-backup-mirror --verifier  contrôle tout, sans rien copier
+set -u -o pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+source={{ pve_backup_mirror_source | quote }}
+dest={{ pve_backup_mirror_dest | quote }}
+temoin={{ pve_backup_mirror_marker | quote }}
+cible={{ (pve_backup_mirror_user ~ '@' ~ pve_backup_mirror_host) | quote }}
+dossiers=({{ pve_backup_mirror_dirs | map('quote') | join(' ') }})
+exclus=({{ pve_backup_mirror_excludes | map('regex_replace', '^', '--exclude=') | map('quote') | join(' ') }})
+# La machine est retenue à la première connexion, puis exigée identique. Une
+# connexion qui se fige coupe la copie au lieu de l'attendre sans fin.
+ssh=(ssh -i {{ pve_backup_mirror_key | quote }} -o IdentitiesOnly=yes -o BatchMode=yes
+     -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20
+     -o ServerAliveInterval=30 -o ServerAliveCountMax=4
+{%- for option in pve_backup_mirror_ssh_options %} -o {{ option | quote }}{% endfor %})
+
+erreurs=0
+erreur() { echo "pve-backup-mirror : $*" >&2; erreurs=$((erreurs + 1)); }
+
+exec 9>/run/pve-backup-mirror.lock
+if ! flock -n 9; then
+    echo "pve-backup-mirror : le passage précédent n'est pas fini, celui-ci est abandonné" >&2
+    exit 1
+fi
+
+if ! mountpoint -q "$source"; then
+    erreur "$source n'est pas monté, rien n'est copié"
+    exit 1
+fi
+# Les deux contrôles se font sur la seconde machine, juste avant la copie.
+if ! "${ssh[@]}" "$cible" "grep -qF $(printf %q " $dest ") /proc/mounts && test -e $(printf %q "$dest/$temoin")"; then
+    erreur "$cible injoignable, ou $dest non monté, ou sans le fichier $temoin : rien n'est copié"
+    exit 1
+fi
+
+for dossier in "${dossiers[@]}"; do
+    if [ -z "$(ls -A "$source/$dossier" 2>/dev/null)" ]; then
+        erreur "$source/$dossier est absent ou vide, il n'est pas copié"
+        continue
+    fi
+    [ "${1:-}" = --verifier ] && continue
+    # --partial-dir : un fichier coupé en route ne porte jamais son nom définitif.
+    # --delete-after : rien n'est effacé tant que les nouveaux ne sont pas arrivés.
+    rsync -rlt --delete-after --partial-dir=.rsync-partial "${exclus[@]}" \
+        -e "${ssh[*]}" \
+        "$source/$dossier/" "$cible:$dest/$dossier/" >/dev/null || erreur "la copie de $dossier a échoué"
+done
+[ "$erreurs" -eq 0 ]

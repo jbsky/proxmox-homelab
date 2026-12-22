@@ -1,0 +1,36 @@
+---
+# pve_backup_mirror : copier les sauvegardes de Proxmox sur une seconde machine.
+
+# Le disque des sauvegardes, sur Proxmox. Ce doit être un point de montage : si le
+# disque n'est pas monté, rien n'est copié et rien n'est effacé.
+pve_backup_mirror_source: /mnt/pve/backup
+
+# Les dossiers à copier. Un dossier absent ou vide est une erreur : le copier
+# viderait la seconde machine.
+pve_backup_mirror_dirs:
+  - dump
+
+# Fichiers à laisser de côté (motifs rsync).
+pve_backup_mirror_excludes:
+  - "lost+found"
+  - "/vzdump-*.dat"
+
+# Obligatoires. La seconde machine, son compte, et le disque où écrire. Ce disque
+# doit être un point de montage, et contenir le fichier témoin ci-dessous.
+pve_backup_mirror_host: ""
+pve_backup_mirror_user: root
+pve_backup_mirror_dest: ""
+
+# À créer une fois, à la main, sur le bon disque. Un autre disque branché à sa
+# place ne sera jamais écrasé.
+pve_backup_mirror_marker: .miroir-proxmox
+
+# La clé SSH dédiée, créée si elle manque. Chemin sans espace.
+pve_backup_mirror_key: /root/.ssh/pve_backup_mirror
+
+# Options SSH en plus, par exemple pour un vieux NAS : ["Ciphers=aes128-cbc"]
+pve_backup_mirror_ssh_options: []
+
+# Le passage de chaque nuit, à placer après la fin des sauvegardes.
+pve_backup_mirror_hour: "6"
+pve_backup_mirror_minute: "30"

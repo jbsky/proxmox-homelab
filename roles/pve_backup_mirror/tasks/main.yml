@@ -1,0 +1,71 @@
+---
+- name: Refuse to run without the mandatory settings
+  ansible.builtin.assert:
+    that:
+      - pve_backup_mirror_host | length > 0
+      - pve_backup_mirror_dest | length > 0
+      - pve_backup_mirror_dirs | length > 0
+    fail_msg: >-
+      Il manque un réglage : pve_backup_mirror_host, pve_backup_mirror_dest
+      ou pve_backup_mirror_dirs.
+  tags: [config, check]
+
+- name: Install rsync and cron
+  ansible.builtin.apt:
+    name: [rsync, cron]
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [packages]
+
+- name: Create the dedicated SSH key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, pve_backup_mirror, -f, "{{ pve_backup_mirror_key }}"]
+    creates: "{{ pve_backup_mirror_key }}"
+  tags: [config]
+
+- name: Deploy the mirror script
+  ansible.builtin.template:
+    src: pve-backup-mirror.sh.j2
+    dest: /usr/local/sbin/pve-backup-mirror
+    owner: root
+    group: root
+    mode: "0750"
+  tags: [config]
+
+# Le contrôle passe avant la planification : pas de passage de nuit tant que la
+# seconde machine n'est pas prête.
+- name: Check the source and the second machine
+  when: not ansible_check_mode
+  tags: [config, check]
+  block:
+    - name: Read the public key
+      ansible.builtin.command:
+        argv: [ssh-keygen, -y, -f, "{{ pve_backup_mirror_key }}"]
+      changed_when: false
+      register: _pve_backup_mirror_pub
+
+    - name: Ask the script to check without copying
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/pve-backup-mirror, --verifier]
+      changed_when: false
+      failed_when: false
+      register: _pve_backup_mirror_pret
+
+    - name: Fail if the mirror cannot run
+      ansible.builtin.assert:
+        that: _pve_backup_mirror_pret.rc == 0
+        fail_msg: >-
+          {{ _pve_backup_mirror_pret.stderr }}
+          Clé publique à autoriser sur la seconde machine : {{ _pve_backup_mirror_pub.stdout }}
+
+# Le script ne dit rien quand tout va bien. En cas d'échec, cron envoie ce qu'il
+# écrit à root : le rôle pve_mail s'occupe de l'acheminer.
+- name: Plan the nightly copy
+  ansible.builtin.cron:
+    name: pve_backup_mirror
+    cron_file: pve-backup-mirror
+    user: root
+    hour: "{{ pve_backup_mirror_hour }}"
+    minute: "{{ pve_backup_mirror_minute }}"
+    job: /usr/local/sbin/pve-backup-mirror
+  tags: [config]

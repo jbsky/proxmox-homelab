@@ -6,6 +6,8 @@
       tags: [pve_power]
     - role: pve_mail
       tags: [pve_mail]
+    - role: pve_backup_mirror
+      tags: [pve_backup_mirror]
 
 - name: Mesures de Proxmox pour Prometheus
   hosts: pve_exporter

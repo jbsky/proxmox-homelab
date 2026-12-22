@@ -13,14 +13,15 @@ echec() {
 
 # Démarre une machine d'essai, sans privilège : le noyau de l'hôte est hors
 # d'atteinte (/proc/sys y reste en lecture seule).
-demarrer() {  # debian | alpine
+demarrer() {  # debian | alpine, puis les options de docker run en plus
     docker build -q -t "proxmox-homelab-$1" "sondes/images/$1" >/dev/null || echec "image $1 non construite"
     docker rm -f "$machine" >/dev/null 2>&1
     image=proxmox-homelab-$1
-    if [ "$1" = debian ]; then
-        set -- --tmpfs /run --tmpfs /run/lock --cgroupns private --security-opt writable-cgroups=true
+    shift
+    if [ "$image" = proxmox-homelab-debian ]; then
+        set -- "$@" --tmpfs /run --tmpfs /run/lock --cgroupns private --security-opt writable-cgroups=true
     else
-        set -- --init
+        set -- "$@" --init
     fi
     docker run -d -t --name "$machine" --hostname pve.exemple.fr --tmpfs /tmp "$@" \
         -v "$PWD/sondes/faux:/faux:ro" "$image" >/dev/null || echec "machine non démarrée"
