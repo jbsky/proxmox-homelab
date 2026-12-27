@@ -16,15 +16,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # Le paquet ansible contient les collections : la gate se passe de Galaxy.
       - name: Installer Ansible
         run: |
           python3 -m venv "$HOME/ansible"
-          "$HOME/ansible/bin/pip" install --quiet ansible-core ansible-lint requests
+          "$HOME/ansible/bin/pip" install --quiet ansible ansible-lint requests
           echo "$HOME/ansible/bin" >> "$GITHUB_PATH"
-          "$HOME/ansible/bin/ansible-galaxy" collection install -r requirements.yml
       - name: Relire les scripts
         run: shellcheck gate.sh sondes/*.sh sondes/reel/*.sh
       - name: Relire les rôles
-        run: ansible-lint
+        run: ansible-lint --offline
       - name: Jouer toutes les sondes
         run: sh gate.sh
