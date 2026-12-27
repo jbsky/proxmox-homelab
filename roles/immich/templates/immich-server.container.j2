@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Immich
+Wants={{ _immich_containers | reject('eq', 'immich-server') | map('regex_replace', '$', '.service') | join(' ') }}
+After={{ _immich_containers | reject('eq', 'immich-server') | map('regex_replace', '$', '.service') | join(' ') }}
+RequiresMountsFor={{ immich_data_path }}
+
+[Container]
+ContainerName=immich-server
+Image={{ _immich_images['immich-server'] }}
+Network=immich.network
+EnvironmentFile={{ immich_dir }}/immich-server.env
+PublishPort={{ immich_address }}:{{ immich_port }}:2283
+Volume={{ immich_data_path }}:/data
+Volume={{ immich_dir }}/cache:/cache
+{% if immich_nvidia_enabled | bool %}
+AddDevice=nvidia.com/gpu=all
+{% endif %}
+
+{% include 'service.j2' %}

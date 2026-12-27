@@ -1,0 +1,10 @@
+---
+# Les conteneurs décrits à systemd demandent Podman 4.4 : Debian 13 ou plus récent.
+- name: Install the Podman packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - podman
+    state: present
+    update_cache: true
+    cache_valid_time: 3600

@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Immich, reconnaissance d'images
+
+[Container]
+ContainerName=immich-machine-learning
+Image={{ _immich_images['immich-machine-learning'] }}
+Network=immich.network
+Volume={{ immich_dir }}/models:/cache
+{% if immich_proxy | length > 0 %}
+# Le téléchargement rapide des modèles (Xet) se bloque souvent derrière un proxy.
+Environment=HF_HUB_DISABLE_XET=1
+{% endif %}
+{% if immich_nvidia_enabled | bool %}
+AddDevice=nvidia.com/gpu=all
+{% endif %}
+
+{% include 'service.j2' %}

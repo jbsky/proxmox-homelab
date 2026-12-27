@@ -1,0 +1,14 @@
+[Service]
+Restart=always
+# Sans pause, systemd abandonne après cinq échecs rapprochés.
+RestartSec=10
+TimeoutStartSec=900
+SuccessExitStatus=143
+# Dans un conteneur LXC sans privilège, Podman garde l'état du réseau dans le dossier
+# de session de root, effacé à la déconnexion. Chaque service a donc le sien.
+RuntimeDirectory={{ item }}
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=%t/{{ item }}
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Un faux Podman : la machine d'essai n'a pas le droit d'en lancer un vrai. systemd,
+# lui, est vrai : il lit la description des conteneurs et suit leur démarrage.
+echo "$*" >>/var/lib/faux/podman.log
+[ "$1" = run ] || exit 0
+systemd-notify --ready
+exec sleep infinity

@@ -1,0 +1,119 @@
+---
+# Le pilote du conteneur doit avoir exactement la version du module de l'hôte.
+- name: Read the host driver version
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -oP
+      - 'Kernel Module(?: for \S+)?\s+\K[0-9.]+'
+      - "{{ _immich_nvidia_version_file }}"
+  register: _immich_nvidia_host
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: Refuse to run without a visible card
+  ansible.builtin.assert:
+    that: _immich_nvidia_host.stdout | default('') | length > 0
+    fail_msg: >-
+      Aucun pilote NVIDIA n'est visible d'ici. Installez-le sur l'hôte Proxmox et
+      donnez les périphériques /dev/nvidia* au conteneur.
+    quiet: true
+
+- name: Read the driver version already installed
+  ansible.builtin.command:
+    cmd: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  register: _immich_nvidia_here
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: Install the driver
+  when: _immich_nvidia_host.stdout not in (_immich_nvidia_here.stdout_lines | default([]))
+  vars:
+    _immich_nvidia_file: "NVIDIA-Linux-x86_64-{{ _immich_nvidia_host.stdout }}.run"
+    _immich_nvidia_url: "https://us.download.nvidia.com/XFree86/Linux-x86_64/{{ _immich_nvidia_host.stdout }}/{{ _immich_nvidia_file }}"
+  block:
+    - name: Download the driver
+      ansible.builtin.get_url:
+        url: "{{ _immich_nvidia_url }}"
+        checksum: "sha256:{{ _immich_nvidia_url }}.sha256sum"
+        dest: "/root/{{ _immich_nvidia_file }}"
+        mode: "0700"
+      register: _immich_nvidia_get
+      until: _immich_nvidia_get is succeeded
+      retries: 3
+
+    # Sans module noyau : c'est celui de l'hôte qui sert.
+    - name: Run the driver installer
+      ansible.builtin.command:
+        cmd: "/root/{{ _immich_nvidia_file }} --silent --no-kernel-modules --tmpdir=/root"
+      changed_when: true
+
+    - name: Remove the driver installer
+      ansible.builtin.file:
+        path: "/root/{{ _immich_nvidia_file }}"
+        state: absent
+
+    - name: Check that the card answers
+      ansible.builtin.command:
+        cmd: nvidia-smi
+      changed_when: false
+
+- name: Install what the NVIDIA repository needs
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+
+- name: Look for the NVIDIA repository key
+  ansible.builtin.stat:
+    path: /etc/apt/keyrings/nvidia-container-toolkit.asc
+  register: _immich_nvidia_key_here
+
+- name: Fetch the NVIDIA repository key
+  ansible.builtin.get_url:
+    url: https://nvidia.github.io/libnvidia-container/gpgkey
+    dest: /etc/apt/keyrings/nvidia-container-toolkit.asc
+    mode: "0644"
+  when: not _immich_nvidia_key_here.stat.exists
+  register: _immich_nvidia_key
+  until: _immich_nvidia_key is succeeded
+  retries: 3
+
+# En mode --check, le dépôt n'est pas ajouté : la suite n'aurait rien à installer.
+- name: Install the toolkit and describe the card
+  when: not ansible_check_mode
+  block:
+    - name: Add the NVIDIA Container Toolkit repository
+      ansible.builtin.deb822_repository:
+        name: nvidia-container-toolkit
+        uris: https://nvidia.github.io/libnvidia-container/stable/deb/$(ARCH)
+        suites: /
+        signed_by: /etc/apt/keyrings/nvidia-container-toolkit.asc
+      register: _immich_nvidia_repo
+
+    - name: Install the NVIDIA Container Toolkit
+      ansible.builtin.apt:
+        name: nvidia-container-toolkit
+        state: present
+        update_cache: "{{ _immich_nvidia_repo is changed }}"
+
+    # Rejoué à chaque passage : la description suit la carte et la version du pilote.
+    - name: Describe the card
+      ansible.builtin.command:
+        cmd: nvidia-ctk --quiet cdi generate
+      register: _immich_nvidia_cdi
+      changed_when: false
+
+    - name: Create the card description directory
+      ansible.builtin.file:
+        path: /etc/cdi
+        state: directory
+        mode: "0755"
+
+    - name: Give the card description to Podman
+      ansible.builtin.copy:
+        content: "{{ _immich_nvidia_cdi.stdout }}\n"
+        dest: /etc/cdi/nvidia.yaml
+        mode: "0644"
+      notify: Restart Immich

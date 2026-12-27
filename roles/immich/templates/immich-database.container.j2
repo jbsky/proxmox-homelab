@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Immich, base de données
+
+[Container]
+ContainerName=immich-database
+Image={{ _immich_images['immich-database'] }}
+Network=immich.network
+EnvironmentFile={{ immich_dir }}/immich-database.env
+Volume={{ immich_dir }}/postgres:/var/lib/postgresql/data
+ShmSize=128m
+StopTimeout=60
+
+{% include 'service.j2' %}

@@ -1,0 +1,44 @@
+---
+# Obligatoire. À garder dans Ansible Vault. Des lettres et des chiffres seulement.
+# La base intégrée le retient à son premier démarrage : le changer ici ensuite ne
+# le change pas dans la base.
+immich_db_password: ""
+
+# Lisez les notes de version avant de monter : https://github.com/immich-app/immich/releases
+immich_version: v4.0.1
+immich_timezone: Europe/Paris
+
+# Vos photos. Le disque doit déjà être monté.
+immich_data_path: /mnt/immich
+# Les mots de passe, le cache et la base intégrée. Pas sur un partage réseau.
+immich_dir: /opt/immich
+
+# L'adresse et le port où Immich répond. Avec nginx devant, préférez 127.0.0.1.
+immich_address: 0.0.0.0
+immich_port: 2283
+
+# Une base PostgreSQL déjà installée ailleurs. Vide : le rôle en ajoute une.
+# Elle doit avoir l'extension VectorChord, et un compte qui possède la base :
+# https://docs.immich.app/administration/postgres-standalone
+immich_db_hostname: ""
+immich_db_port: 5432
+immich_db_username: postgres
+immich_db_name: immich
+
+# Une carte NVIDIA, déjà visible dans le conteneur (/dev/nvidia*). La version du
+# pilote est celle de l'hôte, lue toute seule.
+immich_nvidia_enabled: false
+
+# Un proxy de sortie, si votre réseau en a un. Il servira à tout Podman :
+# immich_proxy:
+#   http_proxy: http://proxy.exemple.fr:3128
+#   https_proxy: http://proxy.exemple.fr:3128
+#   no_proxy: localhost,127.0.0.1
+immich_proxy: {}
+
+# Un nginx devant Immich, sur le port 80. Donnez le nom du site pour l'installer.
+immich_nginx_server_name: ""
+
+# Le temps laissé à Immich pour répondre, en secondes, une fois les images
+# téléchargées.
+immich_start_timeout: 300

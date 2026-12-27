@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Immich, file d'attente
+
+[Container]
+ContainerName=immich-redis
+Image={{ _immich_images['immich-redis'] }}
+Network=immich.network
+
+{% include 'service.j2' %}

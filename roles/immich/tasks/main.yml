@@ -1,0 +1,54 @@
+---
+# Immich dans Podman, sur un conteneur LXC ou une VM Debian. Chaque conteneur est un
+# service systemd : systemctl status immich-server, journalctl -u immich-server.
+# Tags : podman, nvidia, config, nginx, start.
+
+- name: Refuse to run without a usable password
+  ansible.builtin.assert:
+    that: immich_db_password is match('^[A-Za-z0-9]+$')
+    fail_msg: >-
+      immich_db_password est vide, ou contient autre chose que des lettres et des
+      chiffres.
+    quiet: true
+  tags: [always]
+
+- name: Install Podman
+  ansible.builtin.include_tasks:
+    file: podman.yml
+    apply:
+      environment: "{{ immich_proxy }}"
+      tags: [podman]
+  tags: [podman]
+
+- name: Install the NVIDIA driver and toolkit
+  ansible.builtin.include_tasks:
+    file: nvidia.yml
+    apply:
+      environment: "{{ immich_proxy }}"
+      tags: [nvidia]
+  when: immich_nvidia_enabled | bool
+  tags: [nvidia]
+
+- name: Configure the containers
+  ansible.builtin.include_tasks:
+    file: config.yml
+    apply:
+      tags: [config]
+  tags: [config]
+
+- name: Install nginx
+  ansible.builtin.include_tasks:
+    file: nginx.yml
+    apply:
+      environment: "{{ immich_proxy }}"
+      tags: [nginx]
+  when: immich_nginx_server_name | length > 0
+  tags: [nginx]
+
+- name: Start Immich
+  ansible.builtin.include_tasks:
+    file: start.yml
+    apply:
+      tags: [start]
+  when: not ansible_check_mode
+  tags: [start]

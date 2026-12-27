@@ -1,0 +1,67 @@
+---
+- name: Create the Immich directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ immich_data_path }}"
+    - "{{ immich_dir }}"
+    - "{{ immich_dir }}/cache"
+    - "{{ immich_dir }}/models"
+    - "{{ immich_dir }}/postgres"
+    - /etc/containers/containers.conf.d
+    - /etc/containers/systemd
+
+# Sert aux téléchargements, et Podman le transmet aux conteneurs.
+- name: Set the Podman proxy
+  ansible.builtin.template:
+    src: proxy.conf.j2
+    dest: /etc/containers/containers.conf.d/immich-proxy.conf
+    mode: "0644"
+  when: immich_proxy | length > 0
+  notify: Restart Immich
+
+- name: Deploy the settings and the passwords
+  ansible.builtin.template:
+    src: "{{ item }}.env.j2"
+    dest: "{{ immich_dir }}/{{ item }}.env"
+    mode: "0600"
+  loop: "{{ ['immich-server'] + ([] if immich_db_hostname else ['immich-database']) }}"
+  no_log: true
+  notify: Restart Immich
+
+- name: Describe the network to systemd
+  ansible.builtin.template:
+    src: immich.network.j2
+    dest: /etc/containers/systemd/immich.network
+    mode: "0644"
+  notify: Restart Immich
+
+- name: Describe the containers to systemd
+  ansible.builtin.template:
+    src: "{{ item }}.container.j2"
+    dest: "/etc/containers/systemd/{{ item }}.container"
+    mode: "0644"
+  loop: "{{ _immich_containers }}"
+  notify: Restart Immich
+
+- name: Look for a built-in database that is no longer wanted
+  ansible.builtin.stat:
+    path: /etc/containers/systemd/immich-database.container
+  when: immich_db_hostname | length > 0
+  register: _immich_old_database
+
+- name: Stop the built-in database
+  ansible.builtin.systemd_service:
+    name: immich-database
+    state: stopped
+  when: _immich_old_database.stat.exists | default(false)
+
+# Ses données restent dans le dossier postgres.
+- name: Forget the built-in database
+  ansible.builtin.file:
+    path: /etc/containers/systemd/immich-database.container
+    state: absent
+  when: _immich_old_database.stat.exists | default(false)
+  notify: Restart Immich

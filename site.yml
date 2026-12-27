@@ -20,3 +20,9 @@
   roles:
     - role: lxc_base
       tags: [lxc_base]
+
+- name: Immich, vos photos chez vous
+  hosts: immich
+  roles:
+    - role: immich
+      tags: [immich]

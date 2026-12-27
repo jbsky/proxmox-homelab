@@ -2,8 +2,8 @@
 
 [![gate](https://github.com/jbsky/proxmox-homelab/actions/workflows/gate.yml/badge.svg)](https://github.com/jbsky/proxmox-homelab/actions/workflows/gate.yml)
 
-Cinq rôles Ansible pour un Proxmox à la maison. Chacun règle un seul problème.
-Les quatre qui concernent Proxmox vérifient eux-mêmes que c'est réglé.
+Six rôles Ansible pour un Proxmox à la maison. Chacun règle un seul problème.
+Tous, sauf `lxc_base`, vérifient eux-mêmes que c'est réglé.
 
 | Rôle | Ce qu'il règle | Machine |
 |---|---|---|
@@ -12,6 +12,7 @@ Les quatre qui concernent Proxmox vérifient eux-mêmes que c'est réglé.
 | [`pve_exporter`](roles/pve_exporter/defaults/main.yml) | les mesures de Proxmox arrivent dans Prometheus | Alpine Linux |
 | [`pve_backup_mirror`](roles/pve_backup_mirror/defaults/main.yml) | les sauvegardes existent aussi sur une seconde machine | Proxmox |
 | [`lxc_base`](roles/lxc_base/defaults/main.yml) | langue, paquets, proxy, certificats et mesures d'un conteneur neuf | LXC Debian |
+| [`immich`](roles/immich/defaults/main.yml) | vos photos sur votre serveur, avec ou sans carte graphique | LXC ou VM Debian |
 
 Tous les réglages sont dans le fichier lié à chaque rôle, avec leur explication.
 
@@ -104,15 +105,64 @@ machine depuis la copie** avant de compter dessus.
 (connexion `community.proxmox.proxmox_pct_remote`), mais le rôle refuse de le
 faire s'il est lui-même connecté par SSH.
 
+**`immich`** installe Podman, puis [Immich](https://immich.app), et attend qu'il
+réponde. Il faut Debian 13 ou plus récent et 6 Go de mémoire. Montez d'abord le
+disque des photos sur `/mnt/immich`. Dans un conteneur LXC, activez l'option
+`nesting`.
+
+Podman vient de Debian : pas de dépôt à ajouter, pas de démon. Chaque conteneur est
+un service comme un autre (`systemctl status immich-server`,
+`journalctl -u immich-server`). L'équipe d'Immich, elle, recommande
+Docker Compose dans une machine virtuelle : avant une version majeure, comparez
+[son fichier](https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml)
+avec `roles/immich/vars/main.yml`.
+
+Rangez le mot de passe de la base, des lettres et des chiffres seulement :
+
+```bash
+ansible-vault create group_vars/immich.yml
+```
+
+```yaml
+immich_db_password: UnMotDePasseLong
+```
+
+```bash
+ansible-playbook site.yml --tags immich --ask-vault-pass
+```
+
+Immich répond ensuite sur le port 2283. À la première photo, il télécharge 2 Go de
+modèles pour la reconnaissance d'images. Si une recherche faite trop tôt reste en
+erreur, redémarrez ce service : `systemctl restart immich-machine-learning`.
+
+Trois options, éteintes au départ :
+
+- **une base PostgreSQL déjà installée** : `immich_db_hostname`. Elle a besoin de
+  l'extension VectorChord ;
+- **une carte NVIDIA** : `immich_nvidia_enabled: true`. Le pilote doit être installé
+  sur Proxmox et la carte donnée au conteneur, comme dans
+  [cet article](https://www.jbsky.fr/immich-lxc-gpu-nvidia-proxmox/) ;
+- **un nginx devant**, sur le port 80 : `immich_nginx_server_name`. Il n'ajoute pas
+  HTTPS.
+
+Le rôle n'est pas fait pour reprendre un Immich déjà installé. Et il ne sauvegarde
+rien : pensez aux photos **et** à la base.
+
 ## La gate
 
 ```bash
 sh gate.sh
 ```
 
-Elle démarre cinq machines d'essai dans Docker (sans privilège), joue chaque
+Elle démarre six machines d'essai dans Docker (sans privilège), joue chaque
 rôle, vérifie le résultat, le rejoue pour s'assurer que rien ne change, puis
 efface tout. Il faut Docker 28 ou plus récent, Ansible et OpenSSL.
+
+Un vrai Immich demande une vraie machine. Créez un conteneur LXC jetable, puis :
+
+```bash
+sh sondes/reel/immich.sh 192.0.2.10
+```
 
 Les garanties, et **ce que la gate ne prouve pas**, sont dans [`SPEC.md`](SPEC.md).
 La méthode est expliquée dans

@@ -1,0 +1,13 @@
+---
+_immich_nvidia_version_file: /proc/driver/nvidia/version
+# Immich, vu de sa propre machine.
+_immich_url: "http://{{ '127.0.0.1' if immich_address == '0.0.0.0' else immich_address }}:{{ immich_port }}"
+
+# Les conteneurs, dans l'ordre du démarrage. À relire à chaque version majeure :
+# https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml
+_immich_images:
+  immich-redis: docker.io/valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
+  immich-database: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+  immich-machine-learning: "ghcr.io/immich-app/immich-machine-learning:{{ immich_version }}{{ '-cuda' if immich_nvidia_enabled | bool else '' }}"
+  immich-server: "ghcr.io/immich-app/immich-server:{{ immich_version }}"
+_immich_containers: "{{ _immich_images | list | reject('in', ['immich-database'] if immich_db_hostname else []) }}"

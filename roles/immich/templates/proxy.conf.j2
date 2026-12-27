@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+[engine]
+env = [
+  "http_proxy={{ immich_proxy.http_proxy | default('') }}",
+  "https_proxy={{ immich_proxy.https_proxy | default('') }}",
+  "no_proxy={{ ([immich_proxy.no_proxy | default('localhost,127.0.0.1')] + (_immich_images | list) + ([immich_db_hostname] if immich_db_hostname else [])) | join(',') }}",
+]
